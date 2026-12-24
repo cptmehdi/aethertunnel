@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vector version of the app mark, matching the launcher foreground and
+     drawn on a 288dp canvas as expected by the Android 12+ splash screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <group
+        android:name="mark"
+        android:pivotX="128"
+        android:pivotY="128"
+        android:scaleX="0.84"
+        android:scaleY="0.84"
+        android:alpha="0">
+        <path
+            android:pathData="M80,186 L128,70 L176,186"
+            android:strokeColor="#F1EEE8"
+            android:strokeWidth="20"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M101,147 L155,147"
+            android:strokeColor="#EBE8E3"
+            android:strokeWidth="16"
+            android:strokeLineCap="round" />
+    </group>
+    <group
+        android:name="dot"
+        android:pivotX="198"
+        android:pivotY="61"
+        android:scaleX="0"
+        android:scaleY="0"
+        android:alpha="0">
+        <path
+            android:pathData="M198,53 A8,8 0 1,1 198,69 A8,8 0 1,1 198,53 Z"
+            android:fillColor="#B6C4FF" />
+    </group>
+</vector>
