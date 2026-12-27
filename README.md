@@ -142,15 +142,7 @@ APKs are self-signed (debug certificate), so Android will warn about installing 
 
 ---
 
-## Upgrading from v1.0.0
 
-**Windows** — extract the v2.0.0 zip over your existing folder (replace `aether-vpn.exe` and `assets/`) or into a new folder. Your settings, Aether identity and Firefox data stay in `%APPDATA%\AetherVPN` and are reused automatically. Any system proxy value left behind by older versions is restored at startup.
-
-**Android** — package name (`com.aethertunnel.vpn`) is unchanged, the version code is bumped from `3` to `4` (higher = newer), and the settings JSON is backwards compatible (new fields fall back to defaults). Install `aether-vpn-2.0.0-*.apk` directly over v1.0.0; Android keeps the app's data and updates it in place.
-
-APK releases are signed with `android/keystore/aether-debug.keystore`, the same debug key used for the v1.0.0 source build. Keep that keystore in the repository so future versions can upgrade in place. If Android reports a signature mismatch when updating an earlier self-signed build made with a different key, uninstall the old app once and install v2.0.0.
-
----
 
 ## How it works
 
