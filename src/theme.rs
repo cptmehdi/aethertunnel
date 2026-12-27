@@ -45,6 +45,93 @@ fn rgb(hex: u32) -> Color32 {
     )
 }
 
+/// Firefox orange accent used in Firefox mode, tuned for each appearance so
+/// small text stays readable on light surfaces and warm on dark ones.
+pub fn firefox_accent(dark: bool) -> Color32 {
+    if dark {
+        rgb(0xFF8A4C)
+    } else {
+        rgb(0xC2410C)
+    }
+}
+
+pub fn palette_for(dark: bool, firefox: bool) -> Palette {
+    if firefox {
+        firefox_palette(dark)
+    } else {
+        palette(dark)
+    }
+}
+
+fn firefox_palette(dark: bool) -> Palette {
+    // Colours from Firefox's own dark and light themes: soft graphite-lavender
+    // surfaces that stay easy on the eyes, with Firefox orange for actions.
+    let accent = firefox_accent(dark);
+    if dark {
+        Palette {
+            dark,
+            window: rgb(0x1C1B22),
+            card: rgb(0x2B2A33),
+            card_hi: rgb(0x363540),
+            border: rgb(0x44424E),
+            text: rgb(0xF7F5FA),
+            muted: rgb(0xB7B5C0),
+            faint: rgb(0x83818D),
+            hero: rgb(0x2E2D37),
+            hero_hi: rgb(0x393843),
+            hero_border: rgb(0x4B4957),
+            hero_text: rgb(0xFBF9FC),
+            hero_muted: rgb(0xB9B6C2),
+            accent,
+            btn_bg: rgb(0xFF8A4C),
+            btn_fg: rgb(0x1E120C),
+            btn_hover: rgb(0xFFA46E),
+            toggle_on: accent,
+            chart_down: rgb(0xFFB27A),
+            chart_up: rgb(0xFFD6A3),
+            ok: rgb(0x8EDDB0),
+            warn: rgb(0xF4C77F),
+            danger: rgb(0xFF9BA5),
+            track: rgb(0x44424E),
+            popup: rgb(0x3A3944),
+            popup_border: rgb(0x575562),
+            hairline: rgb(0x34333D),
+            disabled: rgb(0x6F6D79),
+        }
+    } else {
+        Palette {
+            dark,
+            window: rgb(0xF4F4F7),
+            card: rgb(0xFFFFFF),
+            card_hi: rgb(0xF0F0F4),
+            border: rgb(0xD9D8E0),
+            text: rgb(0x1B1A20),
+            muted: rgb(0x62616C),
+            faint: rgb(0x9695A0),
+            hero: rgb(0xFFFFFF),
+            hero_hi: rgb(0xF3F2F6),
+            hero_border: rgb(0xE0DFE6),
+            hero_text: rgb(0x1B1A20),
+            hero_muted: rgb(0x62616C),
+            accent,
+            btn_bg: rgb(0xFF7139),
+            btn_fg: rgb(0x21120A),
+            btn_hover: rgb(0xFF8551),
+            toggle_on: rgb(0xD9531C),
+            chart_down: rgb(0xB45309),
+            chart_up: rgb(0xC2410C),
+            ok: rgb(0x1F9D6B),
+            warn: rgb(0xB87A1E),
+            danger: rgb(0xD14A55),
+            track: rgb(0xDEDEE5),
+            popup: rgb(0xFFFFFF),
+            popup_border: rgb(0xCFCED8),
+            hairline: rgb(0xECECF1),
+            disabled: rgb(0xA8A7B2),
+        }
+    }
+}
+
 pub fn palette(dark: bool) -> Palette {
     // Every card follows the chosen appearance; the hero card is light in
     // light mode and dark in dark mode.
@@ -141,8 +228,8 @@ pub fn medium(size: f32) -> FontId {
 }
 
 /// Apply egui's widget colours so tooltips and built-in elements match the UI.
-pub fn apply(ctx: &egui::Context, dark: bool) {
-    let c = palette(dark);
+pub fn apply(ctx: &egui::Context, dark: bool, firefox: bool) {
+    let c = palette_for(dark, firefox);
     let mut visuals = if dark {
         Visuals::dark()
     } else {

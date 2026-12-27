@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 # Builds the Rust Android UI and packages the APK.
 set -euo pipefail
 
@@ -49,7 +49,27 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$(cygpath -w "$WRAP64")"
 export CC_aarch64_linux_android="$(cygpath -w "$WRAP64")"
 
 cp -f "$ROOT/assets/aether-lastconn.toml" "$ROOT/android/app/src/main/assets/"
-cp -f "$ROOT/assets/icon.png" "$ROOT/android/app/src/main/res/mipmap/ic_launcher.png"
+
+# The patched crates ship as vendor.zip so the source tree fits GitHub's
+# 100-file browser upload limit; extract them on first build.
+if [ ! -d "$ROOT/android/vendor" ] && [ -f "$ROOT/android/vendor.zip" ]; then
+  (cd "$ROOT/android" && unzip -q -o vendor.zip)
+fi
+
+MISSING=""
+for f in \
+  app/libs/core.aar \
+  app/src/main/jniLibs/arm64-v8a/libaether.so \
+  app/src/main/jniLibs/armeabi-v7a/libaether.so \
+  app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so \
+  app/src/main/jniLibs/armeabi-v7a/libhev-socks5-tunnel.so; do
+  if [ ! -f "$ROOT/android/$f" ]; then MISSING="$MISSING $f"; fi
+done
+if [ -n "$MISSING" ]; then
+  echo "Missing prebuilt Android libraries:$MISSING" >&2
+  echo "Run tools/fetch_assets.ps1 first to restore them from the release zip." >&2
+  exit 1
+fi
 
 cd "$ROOT/android"
 cargo build --release --target armv7-linux-androideabi
@@ -68,10 +88,10 @@ cp -f target/aarch64-linux-android/release/libaether_android.so \
 "$GRADLE/bin/gradle" --no-daemon -p "$ROOT/android" assembleRelease
 
 VERSION=$(grep -m1 '^version' "$ROOT/Cargo.toml" | sed -E 's/.*"([^"]+)".*/\1/')
-mkdir -p "$ROOT/dist"
+mkdir -p "$ROOT/release"
 for ABI in arm64-v8a armeabi-v7a; do
   SRC="$ROOT/android/app/build/outputs/apk/release/app-$ABI-release.apk"
-  DST="$ROOT/dist/aether-vpn-$VERSION-$ABI.apk"
+  DST="$ROOT/release/aether-vpn-$VERSION-$ABI.apk"
   cp -f "$SRC" "$DST"
   echo "APK ($ABI): $DST"
 done

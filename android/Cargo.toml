@@ -1,0 +1,41 @@
+﻿[package]
+name = "aether-android"
+version = "2.0.0"
+edition = "2021"
+
+[lib]
+name = "aether_android"
+crate-type = ["cdylib"]
+
+[workspace]
+
+[dependencies]
+eframe = { version = "0.29.1", default-features = false, features = ["glow", "default_fonts", "android-native-activity"] }
+jni = "0.21"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+winit = "0.30"
+
+# Vendored copies with small Android fixes:
+# - egui_glow 0.29.1: `highp` shader precision (upstream `mediump` loses UV
+#   precision on mobile GPUs and breaks glyph rendering, egui issue #4268).
+# - winit 0.30.13: exit the event loop on Android `MainEvent::Destroy` so
+#   `android_main` returns and the Java `onDestroy` does not hang (ANR).
+# - eframe 0.29.1: do not panic on exit when the Android window is already
+#   gone after suspend (it is dropped before the Destroy event arrives).
+[patch.crates-io]
+egui_glow = { path = "vendor/egui_glow" }
+eframe = { path = "vendor/eframe" }
+winit = { path = "vendor/winit" }
+
+[build-dependencies]
+# Pin an older jobserver that does not pull getrandom on Windows hosts
+# (raw-dylib needs dlltool, which is not installed here).
+jobserver = { version = "=0.1.32", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

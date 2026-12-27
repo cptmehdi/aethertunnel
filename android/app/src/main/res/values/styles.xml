@@ -1,0 +1,29 @@
+<resources>
+    <style name="AppTheme.Base" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#B4A5FF</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+
+    <style name="AppTheme" parent="@style/AppTheme.Base" />
+
+    <!-- Full-screen, non-floating, animation-free window used as a launch
+         cover while the native GL surface warms up. -->
+    <style name="LaunchCoverTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

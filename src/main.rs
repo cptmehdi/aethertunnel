@@ -2,6 +2,8 @@
 
 mod app;
 mod core;
+mod firefox;
+mod foxart;
 mod settings;
 mod sys;
 mod theme;
