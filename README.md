@@ -21,34 +21,7 @@
 
 ---
 
-## What's new in v2.0.3
 
-- **Android in-place upgrade** — same package name and signing key as v2.0.0–v2.0.2, version code bumped from `6` to `7` and version name to `2.0.3`, so the new APKs install straight over earlier releases and keep accounts and settings.
-- **Maintenance release** — same features and fixes as v2.0.2, rebuilt from source with refreshed release artifacts and checksums.
-
-### v2.0.2 highlights
-
-- **Android keyboard fix** — in the Firefox sign-in page, dismissing the keyboard with Back or the keyboard's hide key no longer blocks it from opening again. Tapping an input field requests the keyboard with a forced request and a short retry, and Back with the keyboard visible closes only the keyboard without leaving the sign-in page.
-- **Windows server dropdown scrollbar** — the scrollbar in the Firefox server list is now interactive: drag the thumb, click the track to jump, or use the mouse wheel over the list. Clicking or dragging the scrollbar no longer selects the item underneath.
-- **Android in-place upgrade** — same package name and signing key as v2.0.0/v2.0.1, version code bumped from `5` to `6` and version name to `2.0.2`, so the new APKs install straight over earlier releases and keep accounts and settings.
-
-### v2.0.1 highlights
-
-- **Fixed on networks that block WARP** — Firefox mode no longer forces Mozilla traffic through Cloudflare WARP. The Arman core now reaches Mozilla's Fastly servers directly first (exactly like the standalone Arman VPN app) and uses WARP only as its automatic fallback when the direct route fails.
-- **Android upgrade** — same package name and signing key as v2.0.0, version code bumped to `5` so the APKs install straight over v2.0.0.
-- **Windows** — extract the zip over your existing folder; `%APPDATA%\AetherVPN` settings and accounts are reused automatically.
-
-### v2.0.0 highlights
-
-- **Firefox mode** — a second VPN engine built into both apps. It runs the bundled Arman VPN core, signs in with a Firefox Account, and tunnels traffic to Mozilla's Fastly servers with Firefox's TLS fingerprint.
-- **Engine switch** — choose between **Aether** (WARP, no account) and **Firefox** (Firefox Account) from the main screen.
-- **Firefox options** — server location, transport (`HTTP/1.1`, `HTTP/2`, `HTTP/3`), IP preference (`Auto`, `Dual`, `IPv6 first`, `IPv4`, `IPv6`) and direct-bypass regions (`Iran`, `China`, `Russia`, `Afghanistan`, `Turkey`, `Indonesia`, `Brazil`).
-- **Fox animation** — Firefox mode brings its own accent theme and an animated fox around the power button while connecting.
-- **Stable sign-in form** — the keyboard no longer rescales or re-centres the Firefox sign-in page; on short screens the page pans up just enough to keep the active field and main button visible.
-- **In-app CAPTCHA** — Mozilla's Fastly bot check sends a JPEG CAPTCHA; the Android build now renders it so the sign-in can be completed instead of timing out.
-- **Account check before connecting** — pressing connect in Firefox mode without a signed-in account opens the sign-in page immediately with a clear message instead of waiting for the core to time out.
-
----
 
 ## Screenshots
 
