@@ -802,6 +802,9 @@ fn run_firefox_session(
     }
 
     stage("Connecting to Firefox VPN…");
+    if let Err(err) = api.apply_settings(&cfg.settings) {
+        write_log(&mut log, &format!("firefox: could not apply settings: {err}"));
+    }
     let _ = api.retry();
     if let Err(err) = api.power(true) {
         return Some(truncate(&err, 150));

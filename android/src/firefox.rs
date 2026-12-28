@@ -142,14 +142,14 @@ pub fn apply_to_config(
 
     // Mozilla's proxy carries TCP only on 80, 443, 8080 and 8443, and UDP
     // only on 80, 443, 3478, 8080, 8443 and 49152-65534. Online games use
-    // their own ports (27015, 7777, 19132, ...), so WARP is reached through
-    // WARP from the start: the core runs its bundled Aether engine (WARP)
-    // beside itself, and every other port — TCP and UDP — goes through that
-    // engine's tunnel, like Aether mode. Mozilla still carries the traffic
-    // it accepts, on the location the user chose.
+    // their own ports (27015, 7777, 19132, ...), so WARP is allowed to carry
+    // those ports through its tunnel when it is active. Mozilla is reached
+    // directly first, like the standalone Arman VPN app: WARP is only used
+    // as the core's automatic fallback when the direct route fails, never
+    // forced from the start, so networks that block WARP still connect.
     let network = ensure_object(root, "network");
     network.insert("warp_enabled".into(), json!(warp_available));
-    network.insert("warp_always".into(), json!(warp_available));
+    network.insert("warp_always".into(), json!(false));
     network.insert("warp_only".into(), json!(false));
 
     let routing = ensure_object(root, "routing");
@@ -603,7 +603,7 @@ mod tests {
         assert_eq!(config["routing"]["region"], "ir");
         assert_eq!(config["routing"]["warp_other_ports"], true);
         assert_eq!(config["network"]["warp_enabled"], true);
-        assert_eq!(config["network"]["warp_always"], true);
+        assert_eq!(config["network"]["warp_always"], false);
         assert_eq!(config["network"]["warp_only"], false);
         assert_eq!(config["network"]["hello_split"], "sni");
 
