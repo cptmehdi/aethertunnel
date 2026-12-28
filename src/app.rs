@@ -299,6 +299,65 @@ fn popup_item_rect(popup: Rect, index: usize) -> Rect {
     rect(popup.min.x + 4.0, y0, popup.max.x - 4.0, y0 + POPUP_ITEM_H)
 }
 
+/// Drawn scrollbar rail inside a scrollable dropdown.
+fn popup_scroll_track(popup: Rect) -> Rect {
+    rect(
+        popup.max.x - 7.5,
+        popup.min.y + 7.0,
+        popup.max.x - 3.5,
+        popup.max.y - 7.0,
+    )
+}
+
+/// Thumb rect for the dropdown scrollbar at a given first-visible row.
+fn popup_scroll_thumb(
+    track: Rect,
+    visible: usize,
+    total: usize,
+    scroll: usize,
+    max_scroll: usize,
+) -> Rect {
+    let thumb_h = (track.height() * visible as f32 / total.max(1) as f32)
+        .max(20.0)
+        .min(track.height());
+    let travel = (track.height() - thumb_h).max(0.0);
+    let t = if max_scroll == 0 {
+        0.0
+    } else {
+        (scroll as f32 / max_scroll as f32).clamp(0.0, 1.0)
+    };
+    let y0 = track.min.y + travel * t;
+    rect(track.min.x, y0, track.max.x, y0 + thumb_h)
+}
+
+/// Wider invisible grab area around the scrollbar rail so the thumb is easy
+/// to drag with a mouse without covering the item check mark.
+fn popup_scroll_hit(popup: Rect) -> Rect {
+    rect(
+        popup.max.x - 14.0,
+        popup.min.y + 4.0,
+        popup.max.x,
+        popup.max.y - 4.0,
+    )
+}
+
+/// First visible row implied by a pointer at `y` while dragging a thumb whose
+/// top was grabbed `grab_offset` points below its top edge.
+fn popup_scroll_from_pointer(
+    track: Rect,
+    thumb_height: f32,
+    grab_offset: f32,
+    y: f32,
+    max_scroll: usize,
+) -> usize {
+    let travel = (track.height() - thumb_height).max(0.0);
+    if travel <= 0.0 || max_scroll == 0 {
+        return 0;
+    }
+    let t = ((y - grab_offset - track.min.y) / travel).clamp(0.0, 1.0);
+    ((t * max_scroll as f32).round() as usize).min(max_scroll)
+}
+
 fn hover_at(pointer: Option<Pos2>, target: Rect) -> bool {
     pointer.map(|pos| target.contains(pos)).unwrap_or(false)
 }
@@ -437,6 +496,8 @@ pub struct App {
     connected_at: Option<Instant>,
     open_menu: Option<MenuKind>,
     popup_scroll: usize,
+    popup_scroll_drag: Option<f32>,
+    popup_scrollbar_active: bool,
     confirm_exit: bool,
     fx_core: Option<CoreProcess>,
     fx_stopping: Option<std::thread::JoinHandle<()>>,
@@ -541,6 +602,8 @@ impl App {
             connected_at: None,
             open_menu: None,
             popup_scroll: 0,
+            popup_scroll_drag: None,
+            popup_scrollbar_active: false,
             confirm_exit: false,
             fx_core: None,
             fx_stopping: None,
@@ -727,7 +790,25 @@ impl App {
         let max_scroll = label_count.saturating_sub(visible);
         let current = self.current_index(kind).min(label_count.saturating_sub(1));
         self.popup_scroll = current.saturating_sub(visible / 2).min(max_scroll);
+        self.popup_scroll_drag = None;
+        self.popup_scrollbar_active = false;
         self.open_menu = Some(kind);
+    }
+
+    /// Track, thumb, hit area and scroll range for a scrollable dropdown.
+    fn popup_scroll_geometry(&self, kind: MenuKind) -> Option<(Rect, Rect, Rect, usize)> {
+        let labels_len = self.menu_labels(kind).len();
+        let visible = labels_len.min(POPUP_MAX_VISIBLE);
+        let max_scroll = labels_len.saturating_sub(visible);
+        if max_scroll == 0 {
+            return None;
+        }
+        let popup = self.popup_rect(kind);
+        let track = popup_scroll_track(popup);
+        let scroll = self.popup_scroll.min(max_scroll);
+        let thumb = popup_scroll_thumb(track, visible, labels_len, scroll, max_scroll);
+        let hit = popup_scroll_hit(popup);
+        Some((track, thumb, hit, max_scroll))
     }
 
     fn current_index(&self, kind: MenuKind) -> usize {
@@ -1728,6 +1809,13 @@ impl App {
         }
 
         if let Some(kind) = self.open_menu {
+            if self.popup_scrollbar_active {
+                // The press started on the scrollbar: a click there scrolls
+                // (or finishes a drag) and must not pick an item or close.
+                self.popup_scrollbar_active = false;
+                self.popup_scroll_drag = None;
+                return;
+            }
             let popup = self.popup_rect(kind);
             let label_count = self.menu_labels(kind).len();
             let visible = label_count.min(POPUP_MAX_VISIBLE);
@@ -1745,6 +1833,8 @@ impl App {
                 self.sync_theme(ctx);
             }
             self.open_menu = None;
+            self.popup_scroll_drag = None;
+            self.popup_scrollbar_active = false;
             return;
         }
 
@@ -1794,9 +1884,53 @@ impl App {
     fn draw_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.allocate_exact_size(Vec2::new(DESIGN_W, DESIGN_H), Sense::hover());
         let pointer = ctx.pointer_interact_pos();
-        if ctx.input(|input| input.pointer.primary_clicked()) {
+        let primary_down = ctx.input(|input| input.pointer.primary_down());
+        let primary_pressed = ctx.input(|input| input.pointer.primary_pressed());
+        let primary_clicked = ctx.input(|input| input.pointer.primary_clicked());
+        if self.open_menu.is_none() || (!primary_down && !primary_clicked) {
+            self.popup_scroll_drag = None;
+            self.popup_scrollbar_active = false;
+        }
+        if primary_clicked {
             if let Some(pos) = pointer {
                 self.handle_pointer_click(ctx, pos);
+            }
+        }
+        // Scrollbar clicks and dragging for long dropdowns (the server list).
+        if let Some(kind) = self.open_menu {
+            if let Some((track, thumb, hit, max_scroll)) = self.popup_scroll_geometry(kind) {
+                if let Some(pos) = pointer {
+                    if primary_pressed && hit.contains(pos) {
+                        let offset = if thumb.contains(pos) {
+                            pos.y - thumb.min.y
+                        } else {
+                            thumb.height() * 0.5
+                        };
+                        self.popup_scroll_drag = Some(offset);
+                        self.popup_scrollbar_active = true;
+                    }
+                }
+                if let Some(offset) = self.popup_scroll_drag {
+                    if primary_down {
+                        if let Some(pos) = pointer {
+                            let scroll = popup_scroll_from_pointer(
+                                track,
+                                thumb.height(),
+                                offset,
+                                pos.y,
+                                max_scroll,
+                            );
+                            if scroll != self.popup_scroll {
+                                self.popup_scroll = scroll;
+                                ctx.request_repaint();
+                            }
+                        }
+                    } else {
+                        self.popup_scroll_drag = None;
+                    }
+                }
+            } else {
+                self.popup_scroll_drag = None;
             }
         }
         if self.confirm_exit && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
@@ -1825,12 +1959,19 @@ impl App {
             let max_scroll = label_count.saturating_sub(visible);
             self.popup_scroll = self.popup_scroll.min(max_scroll);
             if max_scroll > 0 {
-                let scroll_delta = ctx.input(|input| input.smooth_scroll_delta.y);
+                let scroll_delta = ctx.input(|input| {
+                    let smooth = input.smooth_scroll_delta.y;
+                    if smooth.abs() > 0.5 {
+                        smooth
+                    } else {
+                        input.raw_scroll_delta.y
+                    }
+                });
                 let over_popup = pointer
                     .map(|pos| self.popup_rect(kind).contains(pos))
                     .unwrap_or(false);
                 if over_popup && scroll_delta.abs() > 0.5 {
-                    let steps = ((scroll_delta.abs() / 36.0).ceil() as usize).max(1);
+                    let steps = ((scroll_delta.abs() / (POPUP_ITEM_H * 0.6)).ceil() as usize).max(1);
                     if scroll_delta < 0.0 {
                         self.popup_scroll = (self.popup_scroll + steps).min(max_scroll);
                     } else {
@@ -3227,11 +3368,15 @@ impl App {
         let max_scroll = labels.len().saturating_sub(visible);
         let scroll = self.popup_scroll.min(max_scroll);
         let accent = c.toggle_on;
+        let scroll_hover = max_scroll > 0
+            && pointer
+                .map(|pos| popup_scroll_hit(popup).contains(pos))
+                .unwrap_or(false);
         for display in 0..visible {
             let index = scroll + display;
             let item = popup_item_rect(popup, display);
             let selected = index == current;
-            let hovered = hover_at(pointer, item);
+            let hovered = !scroll_hover && hover_at(pointer, item);
             if selected {
                 painter.rect(
                     item,
@@ -3260,24 +3405,29 @@ impl App {
             }
         }
 
-        // A thin scrollbar when the list is longer than the popup.
+        // A draggable scrollbar when the list is longer than the popup.
         if max_scroll > 0 {
-            let track = rect(
-                popup.max.x - 6.5,
-                popup.min.y + 7.0,
-                popup.max.x - 3.5,
-                popup.max.y - 7.0,
-            );
-            painter.rect_filled(track, 1.5, theme::with_alpha(c.border, 170));
-            let thumb_h = (track.height() * visible as f32 / labels.len() as f32).max(20.0);
-            let travel = (track.height() - thumb_h).max(0.0);
-            let t = scroll as f32 / max_scroll as f32;
-            let y0 = track.min.y + travel * t;
+            let track = popup_scroll_track(popup);
+            let thumb = popup_scroll_thumb(track, visible, labels.len(), scroll, max_scroll);
+            let dragging = self.popup_scroll_drag.is_some();
+            let active = scroll_hover || dragging;
             painter.rect_filled(
-                rect(track.min.x, y0, track.max.x, y0 + thumb_h),
-                1.5,
-                accent,
+                track,
+                2.0,
+                theme::with_alpha(c.border, if active { 220 } else { 150 }),
             );
+            painter.rect_filled(
+                thumb,
+                2.0,
+                theme::with_alpha(accent, if active { 255 } else { 210 }),
+            );
+            if active {
+                ctx.set_cursor_icon(if dragging {
+                    CursorIcon::Grabbing
+                } else {
+                    CursorIcon::ResizeVertical
+                });
+            }
         }
     }
 
@@ -3629,7 +3779,10 @@ impl eframe::App for App {
 
 #[cfg(test)]
 mod tests {
-    use super::{mask_email, mask_emails};
+    use super::{
+        mask_email, mask_emails, popup_rect_for_row, popup_scroll_from_pointer, popup_scroll_hit,
+        popup_scroll_thumb, popup_scroll_track, rect,
+    };
 
     #[test]
     fn masks_only_part_of_an_email() {
@@ -3647,4 +3800,44 @@ mod tests {
             "We sent a link to ja•••@example.com, check your inbox."
         );
     }
+
+    #[test]
+    fn scrollbar_thumb_and_drag_cover_the_whole_server_list() {
+        let popup = popup_rect_for_row(1, 9);
+        let track = popup_scroll_track(popup);
+        let top = popup_scroll_thumb(track, 9, 36, 0, 27);
+        let bottom = popup_scroll_thumb(track, 9, 36, 27, 27);
+        assert!((top.min.y - track.min.y).abs() < 0.01);
+        assert!((bottom.max.y - track.max.y).abs() < 0.01);
+        assert!(top.height() >= 20.0 && top.height() < track.height());
+        assert_eq!(
+            popup_scroll_from_pointer(track, top.height(), 0.0, track.min.y, 27),
+            0
+        );
+        assert_eq!(
+            popup_scroll_from_pointer(track, top.height(), 0.0, track.max.y, 27),
+            27
+        );
+        let mid = popup_scroll_from_pointer(
+            track,
+            top.height(),
+            top.height() * 0.5,
+            track.center().y,
+            27,
+        );
+        assert!(mid > 0 && mid < 27);
+        let hit = popup_scroll_hit(popup);
+        assert!(hit.contains(track.center()));
+        assert!(hit.min.x <= popup.max.x - 14.0 + 0.01);
+    }
+
+    #[test]
+    fn short_dropdown_has_no_scrollable_range() {
+        let track = rect(350.0, 100.0, 354.0, 300.0);
+        let thumb = popup_scroll_thumb(track, 5, 5, 0, 0);
+        assert!((thumb.min.y - track.min.y).abs() < 0.01);
+        assert!((thumb.max.y - track.max.y).abs() < 0.01);
+        assert_eq!(popup_scroll_from_pointer(track, thumb.height(), 0.0, 150.0, 0), 0);
+    }
 }
+

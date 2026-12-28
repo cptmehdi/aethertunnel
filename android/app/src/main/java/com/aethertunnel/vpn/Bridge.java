@@ -422,8 +422,34 @@ public final class Bridge {
         }
     }
 
-    /** Called by the Activity: true means the native UI will close its page. */
+    private static boolean keyboardVisible(Activity a) {
+        try {
+            if (a == null) return false;
+            Window w = a.getWindow();
+            if (w == null) return false;
+            WindowInsets wi = w.getDecorView().getRootWindowInsets();
+            if (wi == null) return false;
+            if (Build.VERSION.SDK_INT >= 30) {
+                return wi.isVisible(WindowInsets.Type.ime());
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                return wi.getSystemWindowInsetBottom() > wi.getStableInsets().bottom;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** Called by the Activity: true means the back key was consumed. */
     static boolean handleBackKey() {
+        // If the IME is showing, Back closes only the keyboard and keeps the
+        // current page open. Some devices pass the key to the Activity
+        // before the IME handles it, which used to close the sign-in page.
+        Activity a = mainActivity;
+        if (a != null && keyboardVisible(a)) {
+            keyboard(a, false);
+            return true;
+        }
         synchronized (BACK_LOCK) {
             if (!backConsumable) return false;
             backRequested = true;
@@ -458,28 +484,57 @@ public final class Bridge {
         return FirefoxCore.warpAvailable(a.getApplicationContext());
     }
 
+    private static volatile boolean keyboardWanted = false;
+    private static volatile int keyboardSeq = 0;
+
     /** Shows or hides the Android soft keyboard for the in-app sign-in fields. */
+    @SuppressWarnings("deprecation")
     public static void keyboard(Activity a, boolean show) {
         if (a == null) return;
+        keyboardWanted = show;
+        final int seq = ++keyboardSeq;
         a.runOnUiThread(() -> {
             try {
-                if (Build.VERSION.SDK_INT >= 30) {
-                    WindowInsetsController c = a.getWindow().getInsetsController();
-                    if (c != null) {
-                        if (show) {
-                            c.show(WindowInsets.Type.ime());
-                        } else {
-                            c.hide(WindowInsets.Type.ime());
-                        }
-                    }
-                }
+                Window window = a.getWindow();
+                if (window == null) return;
+                View view = window.getDecorView();
                 InputMethodManager imm = (InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE);
-                View view = a.getWindow().getDecorView();
                 if (imm == null) return;
                 if (show) {
-                    view.requestFocus();
+                    if (!view.hasFocus()) view.requestFocus();
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        WindowInsetsController c = window.getInsetsController();
+                        if (c != null) c.show(WindowInsets.Type.ime());
+                    }
                     imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT);
+                    // Some keyboards ignore SHOW_IMPLICIT after the user hid
+                    // the keyboard with Back or the keyboard's hide key, so
+                    // follow up with a forced request and one short retry.
+                    imm.showSoftInput(view, InputMethodManager.SHOW_FORCED);
+                    view.postDelayed(() -> {
+                        if (!keyboardWanted || seq != keyboardSeq) return;
+                        Activity act = mainActivity;
+                        if (act == null || act != a) return;
+                        try {
+                            Window w = act.getWindow();
+                            if (w == null) return;
+                            View decor = w.getDecorView();
+                            InputMethodManager m = (InputMethodManager) act.getSystemService(
+                                    Context.INPUT_METHOD_SERVICE);
+                            if (m == null) return;
+                            if (Build.VERSION.SDK_INT >= 30) {
+                                WindowInsetsController c = w.getInsetsController();
+                                if (c != null) c.show(WindowInsets.Type.ime());
+                            }
+                            m.showSoftInput(decor, InputMethodManager.SHOW_FORCED);
+                        } catch (Throwable ignored) {
+                        }
+                    }, 120);
                 } else {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        WindowInsetsController c = window.getInsetsController();
+                        if (c != null) c.hide(WindowInsets.Type.ime());
+                    }
                     imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
                 }
             } catch (Throwable t) {

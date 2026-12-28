@@ -7,7 +7,7 @@
 <h3 align="center">AETHER — Private Tunnel</h3>
 
 <p align="center">
-  <a href="https://github.com/cptmehdi/aethertunnel/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/release-v2.0.0-8B7CFF?style=for-the-badge" /></a>
+  <a href="https://github.com/cptmehdi/aethertunnel/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/release-v2.0.3-8B7CFF?style=for-the-badge" /></a>
   <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-2F6FED?style=for-the-badge&logo=windows11&logoColor=white" />
   <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" />
   <img alt="Rust + egui" src="https://img.shields.io/badge/Rust-egui-000000?style=for-the-badge&logo=rust&logoColor=white" />
@@ -21,7 +21,24 @@
 
 ---
 
-## What's new in v2.0.0
+## What's new in v2.0.3
+
+- **Android in-place upgrade** — same package name and signing key as v2.0.0–v2.0.2, version code bumped from `6` to `7` and version name to `2.0.3`, so the new APKs install straight over earlier releases and keep accounts and settings.
+- **Maintenance release** — same features and fixes as v2.0.2, rebuilt from source with refreshed release artifacts and checksums.
+
+### v2.0.2 highlights
+
+- **Android keyboard fix** — in the Firefox sign-in page, dismissing the keyboard with Back or the keyboard's hide key no longer blocks it from opening again. Tapping an input field requests the keyboard with a forced request and a short retry, and Back with the keyboard visible closes only the keyboard without leaving the sign-in page.
+- **Windows server dropdown scrollbar** — the scrollbar in the Firefox server list is now interactive: drag the thumb, click the track to jump, or use the mouse wheel over the list. Clicking or dragging the scrollbar no longer selects the item underneath.
+- **Android in-place upgrade** — same package name and signing key as v2.0.0/v2.0.1, version code bumped from `5` to `6` and version name to `2.0.2`, so the new APKs install straight over earlier releases and keep accounts and settings.
+
+### v2.0.1 highlights
+
+- **Fixed on networks that block WARP** — Firefox mode no longer forces Mozilla traffic through Cloudflare WARP. The Arman core now reaches Mozilla's Fastly servers directly first (exactly like the standalone Arman VPN app) and uses WARP only as its automatic fallback when the direct route fails.
+- **Android upgrade** — same package name and signing key as v2.0.0, version code bumped to `5` so the APKs install straight over v2.0.0.
+- **Windows** — extract the zip over your existing folder; `%APPDATA%\AetherVPN` settings and accounts are reused automatically.
+
+### v2.0.0 highlights
 
 - **Firefox mode** — a second VPN engine built into both apps. It runs the bundled Arman VPN core, signs in with a Firefox Account, and tunnels traffic to Mozilla's Fastly servers with Firefox's TLS fingerprint.
 - **Engine switch** — choose between **Aether** (WARP, no account) and **Firefox** (Firefox Account) from the main screen.
@@ -30,7 +47,6 @@
 - **Stable sign-in form** — the keyboard no longer rescales or re-centres the Firefox sign-in page; on short screens the page pans up just enough to keep the active field and main button visible.
 - **In-app CAPTCHA** — Mozilla's Fastly bot check sends a JPEG CAPTCHA; the Android build now renders it so the sign-in can be completed instead of timing out.
 - **Account check before connecting** — pressing connect in Firefox mode without a signed-in account opens the sign-in page immediately with a clear message instead of waiting for the core to time out.
-- **In-place upgrade from v1.0.0** — same package name, version code bumped to `4`, settings format stays backwards compatible, and the Windows data folder is unchanged.
 
 ---
 
@@ -63,7 +79,13 @@
 
 ## Download
 
- [**Releases**](https://github.com/cptmehdi/aethertunnel/releases) 
+| Platform | File | Notes |
+| :--- | :--- | :--- |
+| **Windows 10/11 (x64)** | [`aether-vpn-2.0.3-windows-x64.zip`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/aether-vpn-2.0.3-windows-x64.zip) | Portable app — extract and run `aether-vpn.exe` |
+| **Android — 64-bit** | [`aether-vpn-2.0.3-arm64-v8a.apk`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/aether-vpn-2.0.3-arm64-v8a.apk) | For almost all modern phones (64-bit ARM / `arm64-v8a`) |
+| **Android — 32-bit** | [`aether-vpn-2.0.3-armeabi-v7a.apk`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/aether-vpn-2.0.3-armeabi-v7a.apk) | For older 32-bit devices (`armeabi-v7a`) |
+
+The files are attached on the [**Releases**](https://github.com/cptmehdi/aethertunnel/releases) page together with [`SHA256SUMS.txt`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/SHA256SUMS.txt).
 
 > **Which Android APK do I need?**
 > Use **`arm64-v8a`** on any modern 64-bit phone (recommended). Use **`armeabi-v7a`** only on older 32-bit devices. Both require **Android 10 (API 29) or newer**.
@@ -107,7 +129,7 @@
 
 ### Windows
 
-1. Download [`aether-vpn-2.0.0-windows-x64.zip`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.0/aether-vpn-2.0.0-windows-x64.zip) and extract it anywhere.
+1. Download [`aether-vpn-2.0.3-windows-x64.zip`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/aether-vpn-2.0.3-windows-x64.zip) and extract it anywhere.
 2. Run **`aether-vpn.exe`**. Windows will ask for administrator permission (UAC) — this is required to create the TUN interface.
 3. Pick **Aether** or **Firefox** and press the power button. Aether mode registers a WARP identity on first use; Firefox mode asks you to sign in with a Firefox Account.
 
@@ -116,8 +138,8 @@ The zip contains `aether-vpn.exe` and the runtime `assets/` (`aether.exe`, `sing
 ### Android
 
 1. Copy the APK that matches your phone to the device:
-   - `aether-vpn-2.0.0-arm64-v8a.apk` for 64-bit phones,
-   - `aether-vpn-2.0.0-armeabi-v7a.apk` for 32-bit phones.
+   - `aether-vpn-2.0.3-arm64-v8a.apk` for 64-bit phones,
+   - `aether-vpn-2.0.3-armeabi-v7a.apk` for 32-bit phones.
 2. Allow installation from unknown sources and open the APK.
 3. Launch **Aether VPN**, pick a mode, tap the power button and accept the Android VPN permission dialog. Aether mode may take a few extra seconds on the first connect while the core registers a device identity. Firefox mode needs a **Firefox Account**: tap **Firefox account → Sign in**, complete the form (including Mozilla's CAPTCHA if it asks), then connect.
 
@@ -136,7 +158,17 @@ APKs are self-signed (debug certificate), so Android will warn about installing 
 
 ---
 
+## Upgrading
 
+**Windows** — extract the v2.0.3 zip over your existing folder (replace `aether-vpn.exe` and `assets/`) or into a new folder. Your settings, Aether identity and Firefox data stay in `%APPDATA%\AetherVPN` and are reused automatically. Any system proxy value left behind by older versions is restored at startup.
+
+**Android from v2.0.0–v2.0.2** — install `aether-vpn-2.0.3-*.apk` directly over the previous version. The package name (`com.aethertunnel.vpn`), debug signing key and settings JSON are unchanged, and the version code is bumped to `7` (higher = newer), so Android accepts the in-place update and keeps your data and Firefox account.
+
+For users still on the original published **v1.0.0** APK, that build was signed with a different debug key, so Android rejects an in-place update with a signature mismatch: uninstall v1.0.0 once, then install v2.0.3.
+
+APK releases are signed with `android/keystore/aether-debug.keystore`. Keep that keystore in the repository so future versions (v2.x and later) can upgrade in place.
+
+---
 
 ## How it works
 
@@ -174,7 +206,7 @@ Android
 
 ```text
 aethertunnel/
-├── Cargo.toml              # Windows app (Rust + eframe/egui), version 2.0.0
+├── Cargo.toml              # Windows app (Rust + eframe/egui), version 2.0.3
 ├── src/                    # Windows UI, tunnel session, Firefox bridge, settings, tray, system helpers
 ├── assets/                 # Icons, wintun.dll and seed peer list; large runtime binaries are fetched
 ├── vendor.zip              # Patched crates for the Windows build (extracted to vendor/ by build.ps1)
@@ -196,7 +228,7 @@ aethertunnel/
 The source tree is kept lightweight so the repository can be uploaded through the GitHub website (at most **100 files per upload** and **25 MiB per file**) as well as with git: the tracked source is fewer than 100 files and under 3 MB in total, and every file is well below 25 MiB.
 
 - The large Windows runtime binaries (`assets/aether.exe`, `assets/sing-box.exe`, `assets/firefox/*`) and the prebuilt Android libraries (`android/app/libs/core.aar`, `android/app/src/main/jniLibs/*/*.so`) are **not committed**. They stay in the release assets.
-- `tools/fetch_assets.ps1` restores those binaries from `release/aether-vpn-2.0.0-windows-x64.zip` and `release/aether-vpn-2.0.0-android-prebuilt.zip`, or downloads them from the GitHub release, when you want to build locally.
+- `tools/fetch_assets.ps1` restores those binaries from `release/aether-vpn-2.0.3-windows-x64.zip` and `release/aether-vpn-2.0.3-android-prebuilt.zip`, or downloads them from the GitHub release, when you want to build locally.
 - The patched crates are committed as `vendor.zip` and `android/vendor.zip` so the tree stays under the website's 100-file upload limit; `build.ps1` and `tools/android_build.sh` extract them automatically on first build.
 - `android/app/libs/core.aar` ships only the two phone ABIs (`arm64-v8a`, `armeabi-v7a`), not the emulator x86 libraries.
 
@@ -225,9 +257,9 @@ The source tree is kept lightweight so the repository can be uploaded through th
 Outputs go to `release/`:
 
 ```text
-release/aether-vpn-2.0.0-windows-x64.zip
-release/aether-vpn-2.0.0-arm64-v8a.apk
-release/aether-vpn-2.0.0-armeabi-v7a.apk
+release/aether-vpn-2.0.3-windows-x64.zip
+release/aether-vpn-2.0.3-arm64-v8a.apk
+release/aether-vpn-2.0.3-armeabi-v7a.apk
 release/SHA256SUMS.txt
 ```
 
@@ -236,12 +268,12 @@ The versions come from `Cargo.toml` (Windows and Android `APP_VERSION`) and `and
 ### Publishing a release
 
 1. Push the source (fewer than 100 tracked files, each well under GitHub's 25 MiB browser-upload limit; `release/` is ignored).
-2. Create a tag/release `v2.0.0`.
-3. Attach the four files from `release/` (the Windows zip, both APKs and `aether-vpn-2.0.0-android-prebuilt.zip`) plus `SHA256SUMS.txt` as release assets.
+2. Create a tag/release `v2.0.3`.
+3. Attach the four files from `release/` (the Windows zip, both APKs and `aether-vpn-2.0.3-android-prebuilt.zip`) plus `SHA256SUMS.txt` as release assets.
 
 ### Notes on prebuilt components
 
-The release ships a few prebuilt third-party binaries needed to run and build the client. The Android prebuilt libraries are bundled in `aether-vpn-2.0.0-android-prebuilt.zip` and restored by `tools/fetch_assets.ps1`; the Windows runtime files are restored from the release zip:
+The release ships a few prebuilt third-party binaries needed to run and build the client. The Android prebuilt libraries are bundled in `aether-vpn-2.0.3-android-prebuilt.zip` and restored by `tools/fetch_assets.ps1`; the Windows runtime files are restored from the release zip:
 
 - `assets/aether.exe`, `android/app/src/main/jniLibs/*/libaether.so` — [Aether](https://github.com/CluvexStudio/Aether) core (Windows v2.4.0; Android official v2.5.0 builds: `armv7` and `arm64`).
 - `assets/sing-box.exe` — [sing-box](https://github.com/SagerNet/sing-box) TUN front end for Windows.

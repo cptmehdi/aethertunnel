@@ -9,7 +9,7 @@
 #
 # Usage:
 #   .\tools\fetch_assets.ps1
-#   .\tools\fetch_assets.ps1 -ReleaseZip .\release\aether-vpn-2.0.1-windows-x64.zip -AndroidZip .\release\aether-vpn-2.0.1-android-prebuilt.zip
+#   .\tools\fetch_assets.ps1 -ReleaseZip .\release\aether-vpn-2.0.3-windows-x64.zip -AndroidZip .\release\aether-vpn-2.0.3-android-prebuilt.zip
 #   .\tools\fetch_assets.ps1 -FromDir .\some-folder-with-windows-assets
 param(
     [string]$ReleaseZip,

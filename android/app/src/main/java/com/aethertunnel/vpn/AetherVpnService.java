@@ -73,6 +73,7 @@ public class AetherVpnService extends VpnService {
     private volatile long firefoxConnectedAt;
     private ConnectivityManager.NetworkCallback firefoxNetCallback;
     private volatile boolean firefoxNetworkReportedDown;
+    private boolean firefoxNetworkReportedUp;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -499,15 +500,13 @@ public class AetherVpnService extends VpnService {
                     try {
                         NetworkCapabilities caps = cm.getNetworkCapabilities(network);
                         if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return;
-                        boolean changed = (current != null && !current.equals(network))
-                                || (current == null && lost)
-                                || firefoxNetworkReportedDown;
+                        boolean switched = (current != null && !current.equals(network))
+                                || (current == null && lost);
                         current = network;
                         lost = false;
                         setUnderlyingNetworks(new Network[]{network});
-                        if (changed) {
-                            firefoxNetworkReportedDown = false;
-                            if (Mobile.running()) Mobile.networkChanged(true);
+                        if (switched || !firefoxNetworkReportedUp) {
+                            reportFirefoxNetwork(true, switched);
                         }
                     } catch (Throwable ignored) {
                     }
@@ -520,10 +519,9 @@ public class AetherVpnService extends VpnService {
                     lost = true;
                     try {
                         setUnderlyingNetworks(null);
-                        if (Mobile.running()) Mobile.networkChanged(false);
                     } catch (Throwable ignored) {
                     }
-                    firefoxNetworkReportedDown = true;
+                    reportFirefoxNetwork(false, false);
                 }
             };
             if (Build.VERSION.SDK_INT >= 31) {
@@ -538,6 +536,7 @@ public class AetherVpnService extends VpnService {
             }
             firefoxNetCallback = callback;
             firefoxNetworkReportedDown = false;
+            firefoxNetworkReportedUp = false;
             boolean hasNetwork = false;
             try {
                 for (Network n : cm.getAllNetworks()) {
@@ -551,19 +550,35 @@ public class AetherVpnService extends VpnService {
                 }
             } catch (Throwable ignored) {
             }
-            if (!hasNetwork) {
-                firefoxNetworkReportedDown = true;
-                if (Mobile.running()) Mobile.networkChanged(false);
-            }
+            // Android 10+ hides the default route from apps (/proc/net/route
+            // has no default route on mobile data), so the core cannot detect
+            // the phone's network on its own: report the current state now
+            // instead of waiting for a change that may never come.
+            reportFirefoxNetwork(hasNetwork, false);
         } catch (Throwable t) {
             Log.w(TAG, "firefox network watch failed", t);
         }
+    }
+
+    /** Tells the core about the phone's network state, skipping repeats. */
+    private synchronized void reportFirefoxNetwork(boolean up, boolean changedNetwork) {
+        if (up) {
+            if (firefoxNetworkReportedUp && !changedNetwork) return;
+            firefoxNetworkReportedUp = true;
+            firefoxNetworkReportedDown = false;
+        } else {
+            if (firefoxNetworkReportedDown) return;
+            firefoxNetworkReportedDown = true;
+            firefoxNetworkReportedUp = false;
+        }
+        if (Mobile.running()) Mobile.networkChanged(up);
     }
 
     private void stopFirefoxNetwork() {
         ConnectivityManager.NetworkCallback callback = firefoxNetCallback;
         firefoxNetCallback = null;
         firefoxNetworkReportedDown = false;
+        firefoxNetworkReportedUp = false;
         if (callback == null) return;
         try {
             getSystemService(ConnectivityManager.class).unregisterNetworkCallback(callback);

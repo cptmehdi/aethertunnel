@@ -1921,6 +1921,18 @@ impl App {
         }
     }
 
+    fn signin_code_input_rect(&self) -> Option<Rect> {
+        let view = self.signin_view.as_ref()?;
+        if !signin_input_step(&view.step) {
+            return None;
+        }
+        let mut end = 190.0;
+        if view.step == "need_captcha" && self.signin_captcha.is_some() {
+            end = 172.0 + self.signin_captcha_height() + 16.0;
+        }
+        Some(signin_input_rect(end + 18.0))
+    }
+
     fn signin_step_end(&self) -> f32 {
         let Some(view) = self.signin_view.as_ref() else {
             return 190.0;
@@ -2257,8 +2269,7 @@ impl App {
                             bridge::keyboard(true);
                             ctx.request_repaint();
                         }
-                    } else if signin_input_step(step.as_deref().unwrap_or("")) {
-                        let box_rect = signin_input_rect(self.signin_step_end() + 18.0);
+                    } else if let Some(box_rect) = self.signin_code_input_rect() {
                         if box_rect.contains(pos) {
                             self.signin_focus = Some(SignInField::Code);
                             bridge::keyboard(true);
@@ -3377,7 +3388,9 @@ impl App {
                 c.muted,
                 1.3,
             );
-            let box_rect = signin_input_rect(end + 18.0);
+            let box_rect = self
+                .signin_code_input_rect()
+                .unwrap_or_else(|| signin_input_rect(end + 18.0));
             let hint = if view.step == "need_captcha" {
                 "Characters in the image"
             } else {
