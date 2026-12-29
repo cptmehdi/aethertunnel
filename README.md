@@ -52,13 +52,8 @@
 
 ## Download
 
-| Platform | File | Notes |
-| :--- | :--- | :--- |
-| **Windows 10/11 (x64)** | [`aether-vpn-2.0.3-windows-x64.zip`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/aether-vpn-2.0.3-windows-x64.zip) | Portable app — extract and run `aether-vpn.exe` |
-| **Android — 64-bit** | [`aether-vpn-2.0.3-arm64-v8a.apk`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/aether-vpn-2.0.3-arm64-v8a.apk) | For almost all modern phones (64-bit ARM / `arm64-v8a`) |
-| **Android — 32-bit** | [`aether-vpn-2.0.3-armeabi-v7a.apk`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/aether-vpn-2.0.3-armeabi-v7a.apk) | For older 32-bit devices (`armeabi-v7a`) |
 
-The files are attached on the [**Releases**](https://github.com/cptmehdi/aethertunnel/releases) page together with [`SHA256SUMS.txt`](https://github.com/cptmehdi/aethertunnel/releases/download/v2.0.3/SHA256SUMS.txt).
+The files are attached on the [**Releases**](https://github.com/cptmehdi/aethertunnel/releases) 
 
 > **Which Android APK do I need?**
 > Use **`arm64-v8a`** on any modern 64-bit phone (recommended). Use **`armeabi-v7a`** only on older 32-bit devices. Both require **Android 10 (API 29) or newer**.
