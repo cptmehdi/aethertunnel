@@ -5,6 +5,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -67,6 +69,7 @@ public class AetherVpnService extends VpnService {
     private volatile String lastError = "";
     private Thread worker;
     private Process aether;
+    private PortRouter portRouter;
     private ParcelFileDescriptor tun;
     private PrintWriter logWriter;
     private volatile boolean firefoxSession;
@@ -398,6 +401,39 @@ public class AetherVpnService extends VpnService {
         int mtu = Mobile.tunMTU();
         if (mtu <= 0) mtu = 1500;
         String tunnelConfig = Mobile.tunConfig(mtu);
+        // hev-socks5-tunnel has one upstream only. Point it at the local port
+        // router so web ports ride Mozilla and every other port (games, voice
+        // chat) goes direct: WARP is blocked or unstable where Firefox mode
+        // is needed, so tunnelling those ports through it dropped sessions.
+        String hevConfig = tunnelConfig;
+        try {
+            String yaml = new String(Files.readAllBytes(new File(tunnelConfig).toPath()),
+                    StandardCharsets.UTF_8);
+            TunInfo info = parseTunConfig(yaml);
+            if (info != null && info.corePort > 0) {
+                PortRouter router = new PortRouter(info.corePort, info.username, info.password);
+                router.start();
+                String rewritten = rewriteTunConfig(yaml, router.port());
+                if (rewritten != null) {
+                    try {
+                        File routerConf = new File(files, "firefox-router.yaml");
+                        try (FileOutputStream out = new FileOutputStream(routerConf)) {
+                            out.write(rewritten.getBytes(StandardCharsets.UTF_8));
+                        }
+                        portRouter = router;
+                        hevConfig = routerConf.getAbsolutePath();
+                    } catch (IOException e) {
+                        router.stop();
+                        Log.w(TAG, "firefox router config could not be written", e);
+                    }
+                } else {
+                    router.stop();
+                    Log.w(TAG, "firefox tun config not recognised; keeping core upstream");
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "port router not started", t);
+        }
 
         Builder builder = new Builder();
         builder.setSession("Aether VPN");
@@ -415,6 +451,8 @@ public class AetherVpnService extends VpnService {
         } catch (Throwable ignored) {
             // Very old or unusual systems: loopback traffic still works.
         }
+        // Games leave the VPN: see addGameBypass.
+        addGameBypass(builder);
         tun = builder.establish();
         if (tun == null) {
             fail("The system refused to create the VPN interface.");
@@ -425,7 +463,7 @@ public class AetherVpnService extends VpnService {
 
         boolean started;
         try {
-            started = TProxyService.TProxyStartService(tunnelConfig, tun.getFd());
+            started = TProxyService.TProxyStartService(hevConfig, tun.getFd());
         } catch (Throwable t) {
             Log.e(TAG, "hev start failed", t);
             started = false;
@@ -456,6 +494,177 @@ public class AetherVpnService extends VpnService {
             Bridge.uptime = Math.max(0L, (System.currentTimeMillis() - firefoxConnectedAt) / 1000L);
             Thread.sleep(200);
         }
+    }
+
+    /** The socks5 listener details from the core's hev-socks5-tunnel config. */
+    private static final class TunInfo {
+        int corePort;
+        String username = "";
+        String password = "";
+    }
+
+    /** Native libraries that only games ship. */
+    private static final String[] GAME_LIBS = {
+        "libunity.so", "libil2cpp.so", "libmono", "libue3.so", "libue4.so", "libue5.so",
+        "libunreal.so", "libcocos", "libgodot", "libyoyo.so", "libgdx.so", "libroblox",
+        "libminecraftpe.so", "libg.so", "libfmod", "libwwise.so", "libtersafe", "libtsssdk",
+        "libanogs"
+    };
+
+    /** Package-name tokens of game studios and of common game titles. */
+    private static final String[] GAME_PACKAGES = {
+        "wargaming", "lesta", "supercell", "mojang", "roblox", "pubg", "garena", "moonton",
+        "activision", "gameloft", "miniclip", "outfit7", "innersloth", "epicgames", "mihoyo",
+        "hoyoverse", "krafton", "niantic", "rovio", "playrix", "zynga", "scopely", "king.com",
+        "voodoo", "saygames", "rivergame", "dreamgames", "levelinfinite", "ea.games",
+        "8ballpool", "subwaysurf", "amongus", "freefire", "fortnite", "minecraft",
+        "mobilelegends", "callofduty", "clashofclans", "clashroyale", "brawlstars",
+        "wotblitz", "ludo"
+    };
+
+    /**
+     * Lets game apps leave the VPN in Firefox mode.
+     *
+     * <p>Mozilla's proxy carries only web ports, so a game's traffic splits in
+     * two: its HTTPS calls ride Mozilla's exit while its game ports go direct
+     * from the phone, and its DNS answers are the tunnel's fake addresses
+     * (198.18.0.0/15). Games use both legs with the same session and check the
+     * address they got, so they stall at "connecting". An app the VPN does not
+     * carry behaves exactly as it does with the VPN off: one exit address,
+     * real DNS, every port and protocol. Games connect as usual while every
+     * other app keeps using Firefox mode.
+     *
+     * <p>A game is recognised by its declared category (Android 8+), by a
+     * game-only native library (Unity, Unreal, Cocos, Godot, Roblox, ...), or
+     * by its package name (game studios and well-known titles).
+     */
+    private void addGameBypass(Builder builder) {
+        List<ApplicationInfo> apps;
+        try {
+            PackageManager pm = getPackageManager();
+            apps = pm.getInstalledApplications(0);
+        } catch (Throwable t) {
+            Log.w(TAG, "game bypass: could not list apps", t);
+            return;
+        }
+        String self = getPackageName();
+        StringBuilder names = new StringBuilder();
+        int count = 0;
+        for (ApplicationInfo app : apps) {
+            if (app == null || app.packageName == null) continue;
+            if (self.equals(app.packageName)) continue;
+            if (!looksLikeGame(app)) continue;
+            try {
+                builder.addDisallowedApplication(app.packageName);
+                if (count == 0) {
+                    names.append(app.packageName);
+                } else if (names.length() < 400) {
+                    names.append(", ").append(app.packageName);
+                }
+                count++;
+            } catch (Throwable ignored) {
+                // Package went away between listing and adding.
+            }
+        }
+        Log.i(TAG, "games bypass the VPN: " + count + (count > 0 ? " (" + names + ")" : ""));
+    }
+
+    private boolean looksLikeGame(ApplicationInfo app) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && app.category == ApplicationInfo.CATEGORY_GAME) {
+            return true;
+        }
+        String pkg = app.packageName == null ? "" : app.packageName.toLowerCase(Locale.US);
+        for (String token : GAME_PACKAGES) {
+            if (pkg.contains(token)) return true;
+        }
+        String dir = app.nativeLibraryDir;
+        if (dir == null) return false;
+        File[] libs;
+        try {
+            libs = new File(dir).listFiles();
+        } catch (Throwable t) {
+            libs = null;
+        }
+        if (libs == null) return false;
+        for (File lib : libs) {
+            String name = lib.getName();
+            for (String token : GAME_LIBS) {
+                if (name.equals(token) || name.startsWith(token)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static TunInfo parseTunConfig(String yaml) {
+        TunInfo info = new TunInfo();
+        boolean inSocks = false;
+        for (String line : yaml.split("\n", -1)) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+            boolean indented = line.charAt(0) == ' ' || line.charAt(0) == '\t';
+            if (!indented) {
+                inSocks = trimmed.equals("socks5:");
+                continue;
+            }
+            if (!inSocks) continue;
+            int colon = trimmed.indexOf(':');
+            if (colon <= 0) continue;
+            String key = trimmed.substring(0, colon).trim();
+            String value = unquote(trimmed.substring(colon + 1));
+            if (key.equals("port")) {
+                try {
+                    info.corePort = Integer.parseInt(value);
+                } catch (NumberFormatException ignored) {
+                }
+            } else if (key.equals("username")) {
+                info.username = value;
+            } else if (key.equals("password")) {
+                info.password = value;
+            }
+        }
+        return info.corePort > 0 ? info : null;
+    }
+
+    /** Rewrites the core's hev config so hev dials the local port router. */
+    private static String rewriteTunConfig(String yaml, int routerPort) {
+        StringBuilder out = new StringBuilder();
+        boolean inSocks = false;
+        boolean portSet = false;
+        for (String line : yaml.split("\n", -1)) {
+            String trimmed = line.trim();
+            boolean indented = !line.isEmpty() && (line.charAt(0) == ' ' || line.charAt(0) == '\t');
+            if (!trimmed.isEmpty() && !indented && !trimmed.startsWith("#")) {
+                inSocks = trimmed.equals("socks5:");
+            }
+            if (inSocks && indented) {
+                int colon = trimmed.indexOf(':');
+                String key = colon > 0 ? trimmed.substring(0, colon).trim() : "";
+                if (key.equals("port")) {
+                    int cut = line.indexOf("port");
+                    out.append(line, 0, Math.max(cut, 0)).append("port: ").append(routerPort).append('\n');
+                    portSet = true;
+                    continue;
+                }
+                if (key.equals("username") || key.equals("password")) {
+                    continue;
+                }
+            }
+            out.append(line).append('\n');
+        }
+        return portSet ? out.toString() : null;
+    }
+
+    private static String unquote(String value) {
+        String v = value.trim();
+        if (v.length() >= 2) {
+            char first = v.charAt(0);
+            char last = v.charAt(v.length() - 1);
+            if ((first == '\'' && last == '\'') || (first == '"' && last == '"')) {
+                v = v.substring(1, v.length() - 1);
+            }
+        }
+        return v;
     }
 
     private void updateFirefoxSpeed() {
@@ -591,6 +800,14 @@ public class AetherVpnService extends VpnService {
         try {
             TProxyService.TProxyStopService();
         } catch (Throwable ignored) {
+        }
+        PortRouter router = portRouter;
+        portRouter = null;
+        if (router != null) {
+            try {
+                router.stop();
+            } catch (Throwable ignored) {
+            }
         }
         if (firefoxSession) {
             firefoxSession = false;

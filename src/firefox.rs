@@ -246,11 +246,13 @@ pub fn apply_to_config(config: &mut Value, settings: &Settings) -> Result<(), St
 
     // Mozilla's proxy carries TCP only on 80, 443, 8080 and 8443, and UDP
     // only on 80, 443, 3478, 8080, 8443 and 49152-65534. Online games use
-    // their own ports (27015, 7777, 19132, ...), so WARP is allowed to carry
-    // those ports through its tunnel when it is active. Mozilla is reached
-    // directly first, like the standalone Arman VPN app: WARP is only used
-    // as the core's automatic fallback when the direct route fails, never
-    // forced from the start, so networks that block WARP still connect.
+    // their own ports (27015, 7777, 19132, ...); the app's TUN (Windows) and
+    // port router (Android) send those ports direct, never through WARP:
+    // Cloudflare WARP is blocked or unstable on the networks Firefox mode is
+    // built for, and a WARP-carried game session dropped every few seconds.
+    // Mozilla is reached directly first, like the standalone Arman VPN app:
+    // WARP is only used as the core's automatic fallback when the direct
+    // route fails, never forced from the start.
     let network = ensure_object(root, "network");
     network.insert("warp_enabled".into(), json!(true));
     network.insert("warp_always".into(), json!(false));
@@ -259,8 +261,8 @@ pub fn apply_to_config(config: &mut Value, settings: &Settings) -> Result<(), St
     let routing = ensure_object(root, "routing");
     routing.insert("enabled".into(), json!(settings.firefox_bypass.enabled()));
     routing.insert("region".into(), json!(settings.firefox_bypass.code()));
-    // Ports Mozilla does not carry (games, calls) go through WARP's tunnel.
-    routing.insert("warp_other_ports".into(), json!(true));
+    // Game ports must not ride the core's WARP tunnel.
+    routing.insert("warp_other_ports".into(), json!(false));
     Ok(())
 }
 
@@ -888,8 +890,8 @@ mod tests {
         assert_eq!(config["proxy"]["idle_sleep"], "15m0s");
         assert_eq!(config["routing"]["enabled"], true);
         assert_eq!(config["routing"]["region"], "ir");
-        // Game ports ride the bundled WARP engine's tunnel like Aether mode.
-        assert_eq!(config["routing"]["warp_other_ports"], true);
+        // Game ports go direct, never through the core's WARP tunnel.
+        assert_eq!(config["routing"]["warp_other_ports"], false);
         assert_eq!(config["network"]["warp_enabled"], true);
         assert_eq!(config["network"]["warp_always"], false);
         assert_eq!(config["network"]["warp_only"], false);
@@ -1003,7 +1005,7 @@ mod tests {
         assert_eq!(view["config"]["proxy"]["ip_version"], "ipv4");
         assert_eq!(view["config"]["routing"]["enabled"], true);
         assert_eq!(view["config"]["routing"]["region"], "ir");
-        assert_eq!(view["config"]["routing"]["warp_other_ports"], true);
+        assert_eq!(view["config"]["routing"]["warp_other_ports"], false);
         assert_eq!(view["config"]["network"]["warp_enabled"], true);
         assert_ne!(view["config"]["network"]["warp_always"], true);
         // The core leaves `warp_only` out of its file while it is off.

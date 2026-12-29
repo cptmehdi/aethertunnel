@@ -34,12 +34,18 @@ export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$(cygpath -w "$WRAP7")"
 
 if [ -f "$NDK27/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android29-clang.cmd" ]; then
   CLANG64="$(cygpath -w "$NDK27/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android29-clang.cmd")"
-  printf '@echo off\r\n"%s" %%*\r\n' "$CLANG64" > "$WRAP64"
+  # NDK r16 ships no aarch64 libunwind.a; a stub archive satisfies -lunwind
+  # (the unwinder symbols come from libgcc.a via RUSTFLAGS -C link-arg=-lgcc).
+  mkdir -p "$ANDROID_ROOT/dummyunwind"
+  printf '@echo off\r\n"%s" -L"%s" %%*\r\n' "$CLANG64" "$(cygpath -w "$ANDROID_ROOT/dummyunwind")" > "$WRAP64"
 elif [ -f "$NDK16/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe" ]; then
   NDK16W="$(cygpath -w "$NDK16")"
+  # NDK r16 ships no aarch64 libunwind.a; a stub archive satisfies -lunwind
+  # (the unwinder symbols come from libgcc.a via RUSTFLAGS -C link-arg=-lgcc).
+  mkdir -p "$ANDROID_ROOT/dummyunwind"
   cat > "$WRAP64" <<EOF
 @echo off
-"$NDK16W\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang.exe" --target=aarch64-linux-android27 --sysroot="$NDK16W\\platforms\\android-27\\arch-arm64" -gcc-toolchain "$NDK16W\\toolchains\\aarch64-linux-android-4.9\\prebuilt\\windows-x86_64" -L"$NDK16W\\sources\\cxx-stl\\llvm-libc++\\libs\\arm64-v8a" %*
+"$NDK16W\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang.exe" --target=aarch64-linux-android27 --sysroot="$NDK16W\\platforms\\android-27\\arch-arm64" -gcc-toolchain "$NDK16W\\toolchains\\aarch64-linux-android-4.9\\prebuilt\\windows-x86_64" -L"$NDK16W\\sources\\cxx-stl\\llvm-libc++\\libs\\arm64-v8a" -L"$(cygpath -w "$ANDROID_ROOT/dummyunwind")" %*
 EOF
 else
   echo "No usable Android NDK for arm64 found under $SDK" >&2

@@ -71,8 +71,7 @@ if (!$SkipWindows) {
         "assets/aether-lastconn.toml",
         "assets/sing-box.exe",
         "assets/wintun.dll",
-        "assets/firefox/arman-vpn-core.exe",
-        "assets/firefox/aether.exe"
+        "assets/firefox/arman-vpn-core.exe"
     )
     foreach ($rel in $required) {
         $asset = Join-Path $root $rel
@@ -107,12 +106,10 @@ if (!$SkipWindows) {
     foreach ($name in @("aether.exe", "aether-lastconn.toml", "sing-box.exe", "wintun.dll")) {
         Copy-Item (Join-Path $root "assets/$name") (Join-Path $stage "assets/$name") -Force
     }
-    # Firefox VPN engine: the Arman core and the Aether WARP engine it runs
-    # beside itself when Mozilla's servers are blocked.
+    # Firefox VPN engine: the Arman core. (Its WARP fallback is built in; the
+    # separate game WARP sidecar was removed in 2.0.5.)
     New-Item -ItemType Directory -Path (Join-Path $stage "assets/firefox") -Force | Out-Null
-    foreach ($name in @("arman-vpn-core.exe", "aether.exe")) {
-        Copy-Item (Join-Path $root "assets/firefox/$name") (Join-Path $stage "assets/firefox/$name") -Force
-    }
+    Copy-Item (Join-Path $root "assets/firefox/arman-vpn-core.exe") (Join-Path $stage "assets/firefox/arman-vpn-core.exe") -Force
 
     $zip = Join-Path $dist "aether-vpn-$version-windows-x64.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -127,8 +124,7 @@ if (!$SkipWindows) {
         @{ Path = (Join-Path $stage "assets/aether-lastconn.toml"); Name = "assets/aether-lastconn.toml" },
         @{ Path = (Join-Path $stage "assets/sing-box.exe"); Name = "assets/sing-box.exe" },
         @{ Path = (Join-Path $stage "assets/wintun.dll"); Name = "assets/wintun.dll" },
-        @{ Path = (Join-Path $stage "assets/firefox/arman-vpn-core.exe"); Name = "assets/firefox/arman-vpn-core.exe" },
-        @{ Path = (Join-Path $stage "assets/firefox/aether.exe"); Name = "assets/firefox/aether.exe" }
+        @{ Path = (Join-Path $stage "assets/firefox/arman-vpn-core.exe"); Name = "assets/firefox/arman-vpn-core.exe" }
     )
     foreach ($entry in $files) {
         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(

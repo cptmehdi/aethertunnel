@@ -34,6 +34,11 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(180);
 const FIREFOX_STARTUP_TIMEOUT: Duration = Duration::from_secs(200);
 const TUN_WAIT: Duration = Duration::from_secs(12);
 const PROBE_URL: &str = "http://www.gstatic.com/generate_204";
+/// TCP ports Mozilla's proxy carries; every other TCP port is a game port.
+const MOZILLA_TCP_PORTS: [u16; 4] = [80, 443, 8080, 8443];
+/// UDP ports Mozilla's proxy carries, plus the range 49152-65534.
+const MOZILLA_UDP_PORTS: [u16; 5] = [80, 443, 3478, 8080, 8443];
+const MOZILLA_UDP_RANGE: (u16, u16) = (49152, 65534);
 
 #[derive(Clone, Debug)]
 pub struct ConnectConfig {
@@ -136,7 +141,10 @@ impl ConnectConfig {
     /// sing-box TUN config tuned for games: small MTU, gVisor stack, LAN
     /// bypassed, UDP carried through the local SOCKS5 hop (Aether's WireGuard
     /// tunnel, or Mozilla's proxy for Firefox), DNS hijacked and answered over
-    /// DoH inside the tunnel.
+    /// DoH inside the tunnel. In Firefox mode, the ports Mozilla's proxy does
+    /// not carry (games, voice chat) go direct: Cloudflare WARP is blocked or
+    /// unstable on the networks Firefox mode is built for, so tunnelling game
+    /// ports through it dropped every session.
     pub fn tun_config(&self) -> Value {
         let log_path = self.singbox_log().to_string_lossy().into_owned();
         let socks_port = self.effective_socks_port();
@@ -167,6 +175,29 @@ impl ConnectConfig {
             vec!["aether.exe", "sing-box.exe"]
         };
 
+        let mut outbounds = vec![json!({"type": "socks", "tag": "tunnel-out", "server": "127.0.0.1",
+                 "server_port": socks_port, "version": "5",
+                 "domain_resolver": "tun-dns-1"})];
+        outbounds.push(json!({"type": "direct", "tag": "direct", "domain_resolver": "tun-dns-1"}));
+
+        let mut rules = vec![
+            json!({"action": "route", "outbound": "direct",
+                 "process_name": direct_processes}),
+            json!({"action": "sniff"}),
+            json!({"protocol": "dns", "action": "hijack-dns"}),
+        ];
+        if firefox {
+            // Mozilla's proxy carries TCP 80/443/8080/8443 and UDP
+            // 80/443/3478/8080/8443/49152-65534 only. Every other port is a
+            // game port: send it direct so games connect on any network.
+            rules.push(json!({"action": "route", "outbound": "direct",
+                 "network": ["tcp"],
+                 "port_range": uncovered_port_ranges(mozilla_tcp_ranges())}));
+            rules.push(json!({"action": "route", "outbound": "direct",
+                 "network": ["udp"],
+                 "port_range": uncovered_port_ranges(mozilla_udp_ranges())}));
+        }
+
         json!({
             "log": {"level": "warn", "output": log_path, "timestamp": true},
             "dns": {
@@ -190,25 +221,49 @@ impl ConnectConfig {
                     "169.254.0.0/16"
                 ]
             }],
-            "outbounds": [
-                {"type": "socks", "tag": "tunnel-out", "server": "127.0.0.1",
-                 "server_port": socks_port, "version": "5",
-                 "domain_resolver": "tun-dns-1"},
-                {"type": "direct", "tag": "direct", "domain_resolver": "tun-dns-1"}
-            ],
+            "outbounds": outbounds,
             "route": {
                 "auto_detect_interface": true,
                 "default_domain_resolver": "tun-dns-1",
                 "final": "tunnel-out",
-                "rules": [
-                    {"action": "route", "outbound": "direct",
-                     "process_name": direct_processes},
-                    {"action": "sniff"},
-                    {"protocol": "dns", "action": "hijack-dns"}
-                ]
+                "rules": rules
             }
         })
     }
+}
+
+/// TCP ports Mozilla's proxy carries, as closed ranges.
+fn mozilla_tcp_ranges() -> Vec<(u16, u16)> {
+    MOZILLA_TCP_PORTS.iter().map(|port| (*port, *port)).collect()
+}
+
+/// UDP ports Mozilla's proxy carries, as closed ranges.
+fn mozilla_udp_ranges() -> Vec<(u16, u16)> {
+    let mut ranges: Vec<(u16, u16)> = MOZILLA_UDP_PORTS
+        .iter()
+        .map(|port| (*port, *port))
+        .collect();
+    ranges.push(MOZILLA_UDP_RANGE);
+    ranges
+}
+
+/// Ports 1-65535 that the carried ranges do not cover, as sing-box
+/// `first:last` port ranges.
+fn uncovered_port_ranges(mut carried: Vec<(u16, u16)>) -> Vec<String> {
+    carried.sort_unstable();
+    let mut ranges = Vec::new();
+    let mut next: u32 = 1;
+    for (from, to) in carried {
+        let from = from as u32;
+        if from > next {
+            ranges.push(format!("{}:{}", next, from - 1));
+        }
+        next = next.max(to as u32 + 1);
+    }
+    if next <= 65535 {
+        ranges.push(format!("{next}:65535"));
+    }
+    ranges
 }
 
 #[derive(Clone, Debug)]
@@ -858,6 +913,8 @@ fn run_firefox_session(
     let mut ready = false;
 
     if error.is_none() && tunnel_ready && !cancel.load(Ordering::SeqCst) {
+        // Game ports (the ones Mozilla's proxy does not carry) go direct in
+        // the TUN config, so games connect without waiting on WARP.
         stage("Building the game tunnel…");
         match start_tun(cfg, cancel) {
             Ok((sb, lines)) => {
@@ -1396,6 +1453,13 @@ mod tests {
         assert_eq!(out["server"], "127.0.0.1");
         assert_eq!(out["server_port"], 10819);
         assert_eq!(out["version"], "5");
+        let tags: Vec<&str> = value["outbounds"]
+            .as_array()
+            .expect("outbounds")
+            .iter()
+            .filter_map(|out| out["tag"].as_str())
+            .collect();
+        assert_eq!(tags, vec!["tunnel-out", "direct"]);
         let rules = value["route"]["rules"].as_array().expect("rules");
         let processes: Vec<&str> = rules[0]["process_name"]
             .as_array()
@@ -1407,10 +1471,63 @@ mod tests {
             processes,
             vec!["arman-vpn-core.exe", "aether.exe", "sing-box.exe"]
         );
+        // Game ports (not carried by Mozilla) go direct, never through WARP.
+        let game_rules: Vec<&Value> = rules
+            .iter()
+            .filter(|rule| rule["outbound"] == "direct" && rule["port_range"].is_array())
+            .collect();
+        assert_eq!(game_rules.len(), 2);
+        assert_eq!(game_rules[0]["network"], json!(["tcp"]));
+        assert_eq!(game_rules[1]["network"], json!(["udp"]));
+        assert!(!rules.iter().any(|rule| rule.to_string().contains("warp")));
         // Mozilla's proxy carries TCP 80/443/8080/8443 only: no DoT server.
         let dns = value["dns"]["servers"].as_array().expect("dns servers");
         assert!(!dns.iter().any(|server| server["type"] == "tls"));
         assert!(dns.iter().all(|server| server["detour"] == "tunnel-out"));
         assert_eq!(cfg.effective_socks_port(), 10819);
+    }
+
+    #[test]
+    fn game_port_rules_cover_exactly_the_ports_mozilla_does_not_carry() {
+        let tcp = uncovered_port_ranges(mozilla_tcp_ranges());
+        for port in 1..=u16::MAX {
+            let carried = MOZILLA_TCP_PORTS.contains(&port);
+            assert_eq!(port_in_ranges(&tcp, port), !carried, "tcp port {port}");
+        }
+        let udp = uncovered_port_ranges(mozilla_udp_ranges());
+        for port in 1..=u16::MAX {
+            let carried = MOZILLA_UDP_PORTS.contains(&port)
+                || (port >= MOZILLA_UDP_RANGE.0 && port <= MOZILLA_UDP_RANGE.1);
+            assert_eq!(port_in_ranges(&udp, port), !carried, "udp port {port}");
+        }
+        for port in [27015u16, 27036, 7777, 19132, 34197] {
+            assert!(port_in_ranges(&tcp, port), "tcp game port {port}");
+            assert!(port_in_ranges(&udp, port), "udp game port {port}");
+        }
+        assert_eq!(
+            tcp,
+            vec!["1:79", "81:442", "444:8079", "8081:8442", "8444:65535"]
+        );
+        assert_eq!(
+            udp,
+            vec![
+                "1:79",
+                "81:442",
+                "444:3477",
+                "3479:8079",
+                "8081:8442",
+                "8444:49151",
+                "65535:65535"
+            ]
+        );
+    }
+
+    fn port_in_ranges(ranges: &[String], port: u16) -> bool {
+        ranges.iter().any(|range| {
+            let (from, to) = range.split_once(':').expect("range");
+            let from: u16 = from.parse().expect("range start");
+            let to: u16 = to.parse().expect("range end");
+            port >= from && port <= to
+        })
     }
 }
